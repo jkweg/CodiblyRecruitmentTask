@@ -1,47 +1,96 @@
 # Planer ładowania
 
-Aplikacja do zadania rekrutacyjnego Codibly IT Academy. Pozwala porównać miks energii Wielkiej Brytanii, znaleźć ciągłe okno ładowania z najwyższym udziałem czystej energii oraz zarezerwować ładowarkę. W kalendarzu widać zajęte przedziały, a własne rezerwacje można anulować.
+Planer ładowania to aplikacja przygotowana w ramach zadania rekrutacyjnego Codibly IT Academy. Pomaga kierowcy odpowiedzieć na dwa pytania: kiedy w prognozowanym miksie jest najwięcej czystej energii i czy w tym terminie znajdzie wolną ładowarkę.
 
-- [Otwórz aplikację](https://codibly-recruitment-task-beta.vercel.app/)
+Użytkownik może porównać miks energetyczny Wielkiej Brytanii dla trzech dni, wyszukać najczystsze okno na od jednej do sześciu godzin i sprawdzić dostępność wszystkich ładowarek w tym przedziale. Może również wybrać własny termin, zobaczyć go w kalendarzu i anulować rezerwację.
 
-  Po okresie bezczynności pierwsze pobranie danych może potrwać około 1–2 minut, ponieważ backend na Renderze musi się uruchomić.
+- [Otwórz publiczną aplikację](https://codibly-recruitment-task-beta.vercel.app/)
+- [Zobacz repozytorium](https://github.com/jkweg/CodiblyRecruitmentTask)
 
-- [Repozytorium na GitHubie](https://github.com/jkweg/CodiblyRecruitmentTask)
+Po dłuższym okresie bez ruchu pierwsze pobranie danych może potrwać około 1–2 minut ze względu na start backendu na Renderze.
 
-## Architektura
+## Decyzje projektowe
 
-| Katalog lub usługa | Rola |
-|---|---|
-| `frontend/` | React 19, TypeScript i Vite. Frontend działa na Vercelu. |
-| `backend/` | Java 21, Spring Boot 4.2, Gradle, Spring Data JPA i Flyway. Backend działa w kontenerze Docker. [API na Renderze](https://codiblyrecruitmenttask.onrender.com/api/chargers) |
-| Supabase | PostgreSQL z ładowarkami i rezerwacjami. Backend łączy się z bazą przez Session Pooler. |
+### Podział aplikacji i odpowiedzialności
 
-Przeglądarka korzysta ze względnych adresów `/api`. Lokalnie Vite przekazuje je do Spring Boota na porcie `8080`. [Na Vercelu](frontend/vercel.json) te same ścieżki prowadzą do Rendera.
+Wybrałem React z TypeScriptem i Vite dla frontendu oraz Javę 21 ze Spring Bootem dla backendu. Frontend jest odpowiedzialny za wybór dat, wizualizację prognozy i obsługę stanów interfejsu. Backend wyznacza rekomendowane okno, weryfikuje dane wejściowe i rozstrzyga, czy rezerwację można zapisać. Całość znajduje się w jednym repozytorium, z osobnymi katalogami `frontend/` i `backend/`, więc obie części można rozwijać, testować i wdrażać niezależnie.
 
-Podczas publicznego odbioru 27.11.2026 na commicie `4ff1b30` strona, lista ładowarek oraz oba odczyty energii (`/api/energy/mix` i `/api/energy/best-window?hours=1`) zwróciły przez Vercel HTTP `200`. Utworzenie rezerwacji zwróciło `201`, a rezerwacja pozostała widoczna po odświeżeniu strony. Próba zajęcia tego samego terminu w drugiej sesji zwróciła `409`. Anulowanie w pierwszej sesji zwróciło `204` i zwolniło termin. Działanie obu odczytów energii bezpośrednio po starcie Rendera pozostaje niezweryfikowane. Procedurę ponownego odbioru opisano w sekcji [Sprawdzenia po wdrożeniu](#sprawdzenia-po-wdrożeniu).
+W backendzie kontrolery definiują kontrakt HTTP, serwisy prowadzą operacje biznesowe, a repozytoria wykonują zapytania do PostgreSQL. Publiczne odpowiedzi używają jawnych rekordów danych. Przykładowo odpowiedź z listą ładowarek zawiera identyfikator, nazwę i lokalizację. Dzięki temu zmiana encji bazy nie rozszerza przypadkiem odpowiedzi widocznej w przeglądarce.
 
-## Uruchomienie lokalne
+Po stronie Reacta formularz przechowuje wybór użytkownika, hook rezerwacji zarządza sesją i stanem operacji, a moduł API wysyła żądania i interpretuje odpowiedzi. Gdy serwer zgłasza konflikt, hook może odświeżyć kalendarz, a formularz zachowuje wpisane wartości. Ten podział ułatwia zmianę wyglądu widoku bez ingerencji w obsługę sesji.
 
-Potrzebujesz Git, JDK 21 z ustawionym `JAVA_HOME`, Node.js 24 LTS z npm oraz działającego lokalnego PostgreSQL. Instrukcję sprawdzono na Node.js 24.12, npm 11.6 i PostgreSQL 18. Gradle 9.9.2 pobierze dołączony Wrapper. Do sprawdzenia danych energetycznych potrzebne jest połączenie z publicznym Carbon Intensity API.
+### Granice prognozy i sposób liczenia okna
 
-```bash
-git clone https://github.com/jkweg/CodiblyRecruitmentTask.git
-cd CodiblyRecruitmentTask
-```
+Miks dzienny obejmuje dziś, jutro i pojutrze. W wymaganiu dotyczącym wyszukiwania „dwa kolejne dni” interpretuję jako jutro i pojutrze. Granice dni wyznaczam w `Europe/London`, ponieważ dane dotyczą brytyjskiej sieci energetycznej. W interfejsie podaję tę strefę, aby użytkownik wiedział, jak odczytać i wpisać godzinę.
 
-### 1. Przygotuj PostgreSQL
+Prognoza składa się z półgodzinnych przedziałów. Przed obliczeniami backend porządkuje je według czasu, usuwa duplikaty i pomija nieprawidłowe wpisy. Miks dzienny i wyszukiwanie korzystają z tych samych reguł. Czysta energia to udział biomasy, energii jądrowej, wody, wiatru i słońca. Niewielkie przekroczenie sumy udziałów spowodowane zaokrągleniami jest dopuszczalne, a udział czystej energii raportowany dla przedziału pozostaje w granicach od 0% do 100%.
 
-Na lokalnym serwerze uruchom klienta `psql` jako użytkownik administracyjny, np. `psql -h 127.0.0.1 -U postgres -d postgres -W`. Na nowej instancji wykonaj poniższe polecenia SQL. Jeżeli masz już odpowiednią rolę, możesz jej użyć z osobnymi bazami aplikacji i testów.
+Dla miksu dziennego liczę średnią z poprawnych przedziałów i pokazuję pokrycie prognozy. Dzień bez danych nie jest uwzględniany w rankingu. Wyszukiwanie ma ostrzejszą regułę. Do rekomendacji trzygodzinnej potrzeba sześciu przylegających przedziałów. Jeżeli brakuje jednego z nich, aplikacja rozpatruje kolejne okna. Składanie rekomendacji z rozłącznych fragmentów mogłoby sugerować termin, dla którego nie znamy miksu przez cały okres ładowania.
 
-```sql
-CREATE ROLE codibly_local LOGIN PASSWORD 'local-dev-only';
-CREATE DATABASE codibly OWNER codibly_local;
-CREATE DATABASE codibly_test OWNER codibly_local;
-```
+Spośród pełnych okien wybieram to z najwyższym średnim udziałem czystej energii. Przy remisie wygrywa wcześniejszy start, dzięki czemu wynik jest deterministyczny. Ciągłość i długość są liczone na podstawie rzeczywistych momentów w czasie. Okno może więc przejść przez północ lub zmianę czasu i nadal mieć wybraną liczbę godzin.
 
-### 2. Uruchom backend
+### Awaria dostawcy i brak pełnego okna
 
-Utwórz `backend/.env` obok `build.gradle`. Spring importuje go przy starcie w formacie Java Properties.
+Poprawna, lecz zbyt krótka prognoza daje inny wynik niż nieudane połączenie z dostawcą. W pierwszym przypadku użytkownik widzi informację, że w dostępnych danych nie znaleziono pełnego okna. W drugim interfejs pokazuje błąd pobrania. Ta różnica ma praktyczne znaczenie. Przy krótkiej prognozie można spróbować wyszukać krótsze okno, a przy awarii można ponowić odczyt.
+
+Klient Carbon Intensity rozpoznaje przyczynę błędu i po przekroczeniu czasu oczekiwania ponawia odczyt najwyżej raz. Limit nowego połączenia wynosi trzy sekundy, a oczekiwanie na odpowiedź w jednej próbie jest ograniczone do pięciu sekund. Takie podejście daje szansę na odzyskanie danych po przejściowym problemie i ogranicza czas oczekiwania przy dłuższej awarii. Rezerwacje korzystają z własnych endpointów, więc pozostają dostępne podczas problemów z prognozą.
+
+### Spójność rezerwacji przy równoczesnych żądaniach
+
+Ładowarki i rezerwacje przechowuję w PostgreSQL na Supabase. Flyway odtwarza schemat i dodaje trzy przykładowe ładowarki. Ta sama historia migracji służy do przygotowania środowiska lokalnego, testowego i wdrożonego.
+
+Samo sprawdzenie dostępności przed zapisem pozostawia moment, w którym dwa żądania mogą jednocześnie zobaczyć ten sam termin jako wolny. Dlatego backend blokuje wiersz wybranej ładowarki i w tej samej transakcji sprawdza kolizję oraz zapisuje rezerwację. Drugie żądanie sprawdza zajętość po zakończeniu pierwszej transakcji. Blokada dotyczy konkretnej ładowarki, więc inne ładowarki mogą być rezerwowane niezależnie.
+
+Przedziały są półotwarte. Jeśli pierwsza rezerwacja trwa od 10:00 do 11:00, kolejna może zacząć się o 11:00. Ta sama reguła obowiązuje przy dodawaniu rezerwacji i odczycie kalendarza. Pozwala to uniknąć sytuacji, w której kalendarz pokazuje termin jako wolny, a backend odrzuca go z powodu samego zetknięcia granic.
+
+### Anonimowa własność i wdrożenie
+
+Wybrałem anonimową sesję, żeby użytkownik mógł od razu przejść do rezerwacji. Losowy identyfikator właściciela znajduje się w ciasteczku `HttpOnly` z flagą `Secure` na HTTPS. Backend używa go przy wyświetlaniu i anulowaniu własnych rezerwacji. Publiczny kalendarz pokazuje jedynie zajęte przedziały. Wyczyszczenie ciasteczka powoduje utratę dostępu do anonimowej listy rezerwacji.
+
+Frontend na Vercelu korzysta ze względnych adresów `/api`, które przekazuje do Spring Boota na Renderze. Dzięki temu przeglądarka używa tego samego publicznego adresu dla strony i żądań API, również podczas obsługi ciasteczka właściciela. Lokalnie Vite przekazuje te same żądania do backendu na porcie `8080`. Formularze korzystają więc z tych samych ścieżek w obydwu środowiskach.
+
+## Dlaczego wybrałem te testy
+
+Priorytetem były sytuacje, w których błąd może dać użytkownikowi mylący wynik albo zmienić stan rezerwacji. Testy backendu sprawdzają poprawność obliczeń i reguł zapisu. Testy frontendu sprawdzają, czy przeglądarka pokazuje właściwy stan także wtedy, gdy odpowiedź przyjdzie późno lub jedna z operacji się nie powiedzie.
+
+### Backend
+
+- **Poprawność obliczeń na nieidealnych danych.** Testy obejmują luki, duplikaty, niepełne dni, remis oraz okna przez północ i zmianę czasu. Sprawdzam również, czy okno może kończyć się dokładnie na granicy horyzontu. To przypadki, w których łatwo pomylić granice zakresu i zwrócić przedział o niewłaściwej długości. Wstrzykiwany zegar pozwala sprawdzić londyńską północ niezależnie od daty uruchomienia testu.
+- **Zachowanie po awarii dostawcy.** Lokalny serwer HTTP symuluje opóźnioną odpowiedź, uszkodzone dane i sukces po ponowieniu. W ten sposób mogę sprawdzić liczbę prób i czas oczekiwania. Osobno weryfikuję, że pusta prognoza i awaria dostawcy zwracają różne odpowiedzi. Od tego rozróżnienia zależy komunikat, który zobaczy użytkownik.
+- **Współbieżność na PostgreSQL.** Najważniejszy test rezerwacji prowadzi dwie osobne transakcje, które próbują zapisać ten sam termin. Oczekiwany wynik to jedna odpowiedź `201`, jedna odpowiedź `409` i jeden rekord w bazie. Używam rzeczywistego PostgreSQL, ponieważ sprawdzana blokada i widoczność zapisu zależą od zachowania bazy.
+- **Granice API i własność danych.** Testy HTTP sprawdzają odrzucenie wartości o nieprawidłowym typie, terminu w przeszłości i czasu bez offsetu. Testy integracyjne potwierdzają, że drugi właściciel nie może odczytać cudzej rezerwacji ze swojej listy ani jej anulować, a anulowanie własnej zwalnia termin. Osobny test listy ładowarek chroni jej publiczny kształt JSON.
+
+### Frontend
+
+- **Zachowanie widoczne dla użytkownika.** Testy z Vitest i Testing Library wybierają dzień, odczytują legendę, wysyłają formularz i sprawdzają widoczne komunikaty. Dzięki temu zmiana układu lub wydzielenie hooka może przejść bez przepisywania testów, jeśli zachowanie dla użytkownika pozostaje poprawne.
+- **Spóźnione i częściowe odpowiedzi.** Symuluję sytuację, w której użytkownik zmienia długość ładowania albo ładowarkę, zanim wcześniejszy odczyt się zakończy. Stara odpowiedź nie może zastąpić aktualnej rekomendacji, listy dostępności ani kalendarza. Gdy sprawdzenie jednej ładowarki się nie powiedzie, pozostałe wyniki powinny nadal być widoczne.
+- **Pierwsza sesja, wielokrotne kliknięcia i konflikt.** Testy sprawdzają, że pierwszy zapis czeka na inicjalizację sesji, a dwa szybkie wywołania wysyłają pojedynczą operację. Przy konflikcie formularz ma zachować wybór. Po udanym zapisie lub anulowaniu lista i kalendarz muszą się zaktualizować bez przeładowania strony.
+
+Ostatnie udokumentowane przebiegi obejmują **62 zaliczone testy backendu oraz 22 testy frontendu**. Ręczny odbiór wdrożenia uzupełnił testy automatyczne o pracę na rzeczywistej prognozie, porównanie dostępności z kalendarzem oraz zapis, konflikt i anulowanie w dwóch osobnych sesjach przeglądarki.
+
+## Dodatki i ich wpływ na użyteczność
+
+### Dostępność bezpośrednio pod rekomendacją
+
+Po znalezieniu okna przycisk **„Sprawdź dostępne ładowarki”** odczytuje zajętość wszystkich stacji dokładnie dla wskazanego przedziału. Przykładowo, jeśli rekomendacja obejmuje 04:00–07:00, a jedna ładowarka jest zajęta od 02:30 do 07:30, użytkownik od razu widzi jej status i może rozważyć pozostałe stacje. Oszczędza to ręczne przełączanie każdej ładowarki i porównywanie godzin w kalendarzu.
+
+Wyniki mają kolorowe plakietki z pełnymi etykietami, w tym osobny stan dla błędu odczytu. Sprawdzenie pokazuje dostępność w danej chwili. Przy właściwym zapisie backend ponownie weryfikuje kolizję.
+
+### Porównanie dni i szczegóły miksu
+
+Karty trzech dni pokazują datę, udział czystej energii i pokrycie prognozy. Wybrany dzień jest wyróżniony inaczej niż dzień z najwyższym udziałem, więc użytkownik może oglądać szczegóły jednego dnia i nadal widzieć, który dzień wypadł najlepiej. Wykres pierścieniowy daje szybki obraz proporcji, a legenda pokazuje dokładne wartości i nazwy źródeł.
+
+### Kalendarz z osią doby i właściwym kontekstem
+
+Kalendarz oferuje widok jednego lub siedmiu dni. Pasek doby pozwala szybko zauważyć zajęte odcinki, a tekst pod nim podaje dokładne godziny. Przedziały przechodzące przez północ są pokazane w odpowiednich dniach. Widoczna nazwa i lokalizacja ładowarki pozwalają upewnić się, że kalendarz dotyczy właściwej stacji, nawet po przewinięciu strony.
+
+### Spójna obsługa na telefonie i klawiaturą
+
+Na wąskim ekranie formularz i kalendarz układają się w jednej kolumnie. Odnośniki w nagłówku prowadzą do odpowiedniej sekcji i ustawiają fokus na polu, od którego można zacząć. Widoczny fokus i tekstowe oznaczenia statusów ułatwiają obsługę klawiaturą i odczyt informacji bez polegania wyłącznie na kolorze.
+
+## Uruchomienie lokalne i polecenia testowe
+
+Potrzebujesz JDK 21, Node.js 24 z npm i lokalnego PostgreSQL. Sklonuj repozytorium i przygotuj lokalne bazy `codibly` oraz `codibly_test`. Użytkownik bazy musi mieć uprawnienia do tworzenia tabel. Przykładowy plik `backend/.env`:
 
 ```properties
 spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/codibly
@@ -49,77 +98,7 @@ spring.datasource.username=codibly_local
 spring.datasource.password=local-dev-only
 ```
 
-To przykładowe dane wyłącznie dla lokalnej bazy. Plik `.env` jest ignorowany przez Git. W środowisku uruchomieniowym te same ustawienia można przekazać przez `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` i `SPRING_DATASOURCE_PASSWORD`. Domyślny port HTTP to `8080`. W konfiguracji lokalnego proxy Vite jest wpisany właśnie ten port.
-
-W pierwszym terminalu przejdź z katalogu głównego do `backend/` i uruchom:
-
-```powershell
-cd backend
-.\gradlew.bat bootRun
-```
-
-Na macOS i Linuksie użyj `sh ./gradlew bootRun`. Przy pierwszym starcie w pustej bazie Flyway uruchomi migracje. V1 utworzy tabelę ładowarek i doda trzy przykładowe stacje, a V2 utworzy tabelę rezerwacji. Hibernate sprawdzi schemat przez `ddl-auto=validate`. [Migracje Flyway](backend/src/main/resources/db/migration)
-
-### 3. Uruchom frontend
-
-Zostaw backend włączony. W drugim terminalu, z katalogu głównego repozytorium, wykonaj:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Otwórz adres z konsoli Vite, zwykle [http://localhost:5173](http://localhost:5173). W sekcji rezerwacji powinny być dostępne trzy przykładowe ładowarki. Gdy dostawca prognozy odpowiada, sekcja energii pokaże miks i pozwoli wyszukać okno. W PowerShellu można użyć `npm.cmd`, jeżeli system blokuje `npm.ps1`.
-
-## Testy i build
-
-Każdy z poniższych bloków poleceń zacznij w katalogu głównym repozytorium.
-
-Backendowe testy kontekstu i rezerwacji uruchamiają profil `test`. Flyway przygotowuje schemat w oddzielnej bazie `codibly_test` na `127.0.0.1`. W terminalu testowym ustaw parametry tej bazy. Pozostaw w nim nieustawione aplikacyjne zmienne `SPRING_DATASOURCE_*` i `SPRING_FLYWAY_*`, ponieważ mają pierwszeństwo przed profilem testowym. [Konfiguracja testowa](backend/src/test/resources/application-test.properties)
-
-```powershell
-cd backend
-$env:CODIBLY_TEST_DB_PORT = '5432'
-$env:CODIBLY_TEST_DB_USER = 'codibly_local'
-$env:CODIBLY_TEST_DB_PASSWORD = 'local-dev-only'
-.\gradlew.bat test
-```
-
-```bash
-cd backend
-CODIBLY_TEST_DB_PORT=5432 CODIBLY_TEST_DB_USER=codibly_local CODIBLY_TEST_DB_PASSWORD=local-dev-only sh ./gradlew test
-```
-
-Frontend po instalacji zależności testuje się niezależnie od serwera:
-
-```bash
-cd frontend
-npm test
-npm run lint
-npm run build
-```
-
-Dobór testów wynika z ryzyka dla użytkownika:
-
-- **Rezerwacje i PostgreSQL.** Dwie równoczesne transakcje próbują zająć ten sam termin. Test potwierdza odpowiedzi `201` i `409` oraz jeden zapis w bazie. Osobne przypadki sprawdzają izolację właścicieli, zwolnienie terminu po anulowaniu oraz stykające się przedziały.
-- **Miks i okna.** Kontrolowane dane sprawdzają luki, duplikaty, niepełne dni, remis, okna przez północ i zmianę czasu. Zapobiega to sugerowaniu terminu, dla którego brakuje części prognozy.
-- **Dostawca prognozy.** Lokalny serwer HTTP symuluje timeout, sukces po ponowieniu i utrzymującą się awarię. Testy sprawdzają budżet prób, brak ponowienia dla błędnego HTTP lub JSON-a i surową ścieżkę zapytania.
-- **Interfejs.** Vitest i Testing Library sprawdzają wybór dnia i legendę, puste dane, błędy, spóźnione odpowiedzi oraz zachowanie formularza po konflikcie. Kontrolowane odpowiedzi API zapewniają powtarzalność.
-
-## Decyzje projektowe
-
-- **Prognoza i czas.** Miks obejmuje dziś, jutro i pojutrze. „Dwa kolejne dni” dla najczystszego okna oznaczają jutro i pojutrze. Granice dni i czas w interfejsie używają `Europe/London`. Backend porównuje konkretne momenty w UTC, więc okna mogą przechodzić przez północ i zmianę czasu. Jeżeli godzina wpisana w formularzu wypada w luce lub powtarza się przy zmianie czasu, interfejs prosi o wybór innej godziny.
-- **Niepełne dane.** Średnie dzienne powstają z dostępnych poprawnych slotów. UI pokazuje pokrycie i pomija puste dni w rankingu. Wyszukiwanie dla 1–6 h wymaga odpowiednio 2–12 przylegających slotów. Brak pełnego okna zwraca `204`, a niedostępność źródła zwraca `502`. Udział czystej energii obejmuje biomasę, energię jądrową, wodę, wiatr i słońce.
-- **Awaria dostawcy.** Klient ma 3 s na zestawienie nowego połączenia i 5 s na całą próbę. Rozpoznany timeout pozwala na jedno ponowienie, z budżetem do 10 s oczekiwania na transport. Log zapisuje operację, numer próby, czas, kategorię przyczyny i ewentualny status HTTP.
-- **Kolizje rezerwacji.** PostgreSQL blokuje wiersz wybranej ładowarki w transakcji obejmującej sprawdzenie kolizji i zapis. Przedziały `[start, end)` pozwalają rozpocząć rezerwację dokładnie w chwili zakończenia poprzedniej. Różne ładowarki mają niezależne blokady.
-- **Anonimowa własność.** Losowy identyfikator właściciela znajduje się w ciasteczku `HttpOnly`, z flagą `Secure` na HTTPS. Lista i anulowanie są ograniczone do tej sesji. Kalendarz ujawnia wyłącznie zajęte przedziały. Usunięcie ciasteczka oznacza utratę dostępu do anonimowego zestawu rezerwacji.
-
-### Dodatki
-
-Interaktywny wykres pierścieniowy z tekstową legendą, responsywny panel planera oraz widok kalendarza na jeden lub siedem dni z oznaczeniem przedziałów przechodzących przez północ.
-
-## Sprawdzenia po wdrożeniu
-
-1. Tuż po starcie Rendera wywołaj `/api/energy/mix` i `/api/energy/best-window?hours=1`. Przy `502` sprawdź wpis `operation=generation` z tego czasu i pola `cause`, `rootType`, `elapsedMs` i `retry`.
-2. Z publicznego adresu aplikacji utwórz rezerwację i sprawdź, czy jest widoczna po odświeżeniu. Zweryfikuj w przeglądarce atrybuty `Secure; HttpOnly` ciasteczka właściciela. W drugiej sesji spróbuj zająć ten sam termin, żeby potwierdzić konflikt. Anuluj w pierwszej sesji i upewnij się, że termin jest ponownie dostępny.
+- **Backend:** z katalogu `backend` uruchom `.\gradlew.bat bootRun` na Windows lub `sh ./gradlew bootRun` na macOS i Linuksie. Flyway przygotuje schemat i przykładowe ładowarki.
+- **Frontend:** z katalogu `frontend` uruchom `npm ci`, a następnie `npm run dev`. Otwórz adres z konsoli Vite, zwykle [http://localhost:5173](http://localhost:5173).
+- **Testy backendu:** skonfiguruj `CODIBLY_TEST_DB_PORT`, `CODIBLY_TEST_DB_USER` i `CODIBLY_TEST_DB_PASSWORD` dla osobnej lokalnej bazy `codibly_test`. W terminalu testowym pozostaw nieustawione `SPRING_DATASOURCE_*` i `SPRING_FLYWAY_*`. Z katalogu `backend` uruchom `.\gradlew.bat test` lub `sh ./gradlew test`.
+- **Testy i build frontendu:** z katalogu `frontend` uruchom `npm test`, `npm run lint` i `npm run build`.
