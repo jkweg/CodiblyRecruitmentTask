@@ -172,6 +172,26 @@
 .energy-result dl > div:last-child { padding-top: 0.65rem; border-top: 1px solid #bfdccb; }
 .energy-result dl > div:last-child dd { color: var(--accent-dark); font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.02em; }
 
+.window-availability { display: grid; gap: 0.55rem; margin-top: 0.85rem; }
+.window-availability button { justify-self: start; text-align: start; }
+.window-availability button[aria-disabled='true'] { opacity: 0.6; cursor: wait; }
+.window-availability-note { color: var(--muted); font-size: 0.85rem; }
+
+.window-availability-list { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
+.window-availability-list li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  overflow-wrap: anywhere;
+}
+.window-availability-list span { font-size: 0.875rem; }
+.window-availability-list span:first-of-type { color: var(--muted); }
+.window-availability-list span:last-of-type { font-weight: 650; }
+.window-availability-list .availability-free { color: var(--accent-dark); }
+.window-availability-list .availability-error { color: var(--danger); }
+
 @media (max-width: 820px) {
   .energy-layout { grid-template-columns: minmax(0, 1fr); }
 }

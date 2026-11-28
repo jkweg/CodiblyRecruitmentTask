@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
+import WindowAvailability from './WindowAvailability'
+import type { ChargerListProps } from './WindowAvailability'
 import './EnergySection.css'
 
 type DailyEnergyMix = {
@@ -150,7 +152,7 @@ function DailyMixComparison() {
   )
 }
 
-function ChargingWindowSearch() {
+function ChargingWindowSearch(chargerList: ChargerListProps) {
   const [hours, setHours] = useState(1)
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
   const activeRequest = useRef<AbortController | null>(null)
@@ -204,19 +206,22 @@ function ChargingWindowSearch() {
       )}
       {search.status === 'error' && <p role="alert">Nie udało się znaleźć okna. Spróbuj ponownie.</p>}
       {search.status === 'success' && (
-        <div className="energy-result" role="status">
-          <dl>
-            <div><dt>Początek</dt><dd><time dateTime={search.window.start}>{londonDateTime.format(new Date(search.window.start))}</time></dd></div>
-            <div><dt>Koniec</dt><dd><time dateTime={search.window.end}>{londonDateTime.format(new Date(search.window.end))}</time></dd></div>
-            <div><dt>Średni udział czystej energii</dt><dd>{formatPercentage(search.window.averageCleanShare)}</dd></div>
-          </dl>
-        </div>
+        <>
+          <div className="energy-result" role="status">
+            <dl>
+              <div><dt>Początek</dt><dd><time dateTime={search.window.start}>{londonDateTime.format(new Date(search.window.start))}</time></dd></div>
+              <div><dt>Koniec</dt><dd><time dateTime={search.window.end}>{londonDateTime.format(new Date(search.window.end))}</time></dd></div>
+              <div><dt>Średni udział czystej energii</dt><dd>{formatPercentage(search.window.averageCleanShare)}</dd></div>
+            </dl>
+          </div>
+          <WindowAvailability {...chargerList} window={search.window} />
+        </>
       )}
     </section>
   )
 }
 
-export default function EnergySection() {
+export default function EnergySection(chargerList: ChargerListProps) {
   return (
     <section className="energy-section" aria-labelledby="energy-title">
       <div className="section-heading">
@@ -225,7 +230,7 @@ export default function EnergySection() {
       </div>
       <div className="energy-layout">
         <div><DailyMixComparison /></div>
-        <ChargingWindowSearch />
+        <ChargingWindowSearch {...chargerList} />
       </div>
     </section>
   )

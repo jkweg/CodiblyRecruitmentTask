@@ -117,6 +117,8 @@ function useSectionNavigation() {
 
 function App() {
   const [chargerList, setChargerList] = useState<ChargerListState>({ status: 'loading' })
+  const [chargerAttempt, setChargerAttempt] = useState(0)
+  const chargers = chargerList.status === 'success' ? chargerList.chargers : []
   const { active, goTo } = useSectionNavigation()
 
   useEffect(() => {
@@ -144,7 +146,12 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [])
+  }, [chargerAttempt])
+
+  function retryChargerList() {
+    setChargerList({ status: 'loading' })
+    setChargerAttempt((attempt) => attempt + 1)
+  }
 
   return (
     <>
@@ -173,9 +180,9 @@ function App() {
         </div>
       </header>
       <main className="planner-main">
-        <EnergySection />
+        <EnergySection chargers={chargers} chargerStatus={chargerList.status} retryChargerList={retryChargerList} />
         <ReservationsSection
-          chargers={chargerList.status === 'success' ? chargerList.chargers : []}
+          chargers={chargers}
           chargerStatus={chargerList.status}
         />
       </main>

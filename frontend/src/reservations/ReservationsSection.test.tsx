@@ -145,8 +145,8 @@ test('keeps all entered values on conflict, refreshes the calendar and leaves en
   expect(screen.getByLabelText<HTMLInputElement>('Początek rezerwacji').value).toContain('2026-12-01T10:00')
   expect(screen.getByLabelText<HTMLSelectElement>('Czas rezerwacji').value).toBe('2')
   expect(screen.getByLabelText<HTMLSelectElement>('Ładowarka do rezerwacji i kalendarza').value).toBe('2')
-  expect(availability.mock.calls.length).toBeGreaterThan(before)
-  expect(screen.getByText('Najwyższy udział')).toBeTruthy()
+  await waitFor(() => expect(availability.mock.calls.length).toBeGreaterThan(before))
+  expect(await screen.findByText('Najwyższy udział')).toBeTruthy()
 })
 
 test('cancels once, handles 204 without JSON and releases the current calendar interval', async () => {
