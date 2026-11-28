@@ -22,6 +22,17 @@
 /* Calendar controls share one row when the panel is wide; the refresh action stays secondary. */
 .reservation-calendar { container-type: inline-size; }
 
+.reservation-calendar > .calendar-charger {
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 3px solid var(--select);
+  border-radius: 0.45rem;
+  background: var(--select-soft);
+  color: var(--select-dark);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
 .calendar-controls {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   margin-bottom: 1rem;

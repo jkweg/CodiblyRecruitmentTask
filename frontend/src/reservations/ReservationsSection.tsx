@@ -13,7 +13,8 @@ export default function ReservationsSection({ chargers, chargerStatus }: {
   chargerStatus: 'loading' | 'error' | 'success'
 }) {
   const [selection, setSelection] = useState<number>()
-  const chargerId = chargers.find(({ id }) => id === selection)?.id ?? chargers[0]?.id
+  const selectedCharger = chargers.find(({ id }) => id === selection) ?? chargers[0]
+  const chargerId = selectedCharger?.id
   const [start, setStart] = useState('')
   const [hours, setHours] = useState(1)
   const { own, pending, notice, calendarRevision, retrySession, showError, reserve, cancel } = useReservations()
@@ -76,7 +77,7 @@ export default function ReservationsSection({ chargers, chargerStatus }: {
           {notice && <p className={notice.kind === 'success' ? 'success-note' : undefined}
             role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
         </section>
-        <ReservationCalendar chargerId={chargerId} revision={calendarRevision} />
+        <ReservationCalendar charger={selectedCharger} revision={calendarRevision} />
       </div>
 
       <section className="panel reservation-own" aria-labelledby="own-reservations-title">

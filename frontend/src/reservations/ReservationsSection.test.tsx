@@ -173,26 +173,33 @@ test('cancels once, handles 204 without JSON and releases the current calendar i
 })
 
 test('renders a boundary-crossing period and ignores the old charger and range response', async () => {
-  const delayed = deferredResponse()
+  const previous = deferredResponse()
+  const next = deferredResponse()
   const availability = vi.fn<AvailabilityReply>((url) => url.pathname.includes('/1/')
-    ? delayed.promise
-    : Response.json([{ start: '2026-10-24T22:30:00Z', end: '2026-10-25T01:30:00Z' }]))
+    ? previous.promise
+    : next.promise)
   mockApi({ availability })
   render(<App />)
   await screen.findByRole('option', { name: /Pierwsza ładowarka/ })
   await waitFor(() => expect(availability).toHaveBeenCalled())
+  const chargerCaption = () => calendar().getByText('Wybrana ładowarka:').parentElement?.textContent
+  expect(chargerCaption()).toContain('Pierwsza ładowarka — Kraków')
+  expect(availability.mock.calls[0][0].pathname).toBe('/api/chargers/1/availability')
   fireEvent.change(screen.getByLabelText('Data w kalendarzu'), { target: { value: '2026-10-25' } })
   fireEvent.change(screen.getByLabelText('Zakres kalendarza'), { target: { value: '7' } })
   fireEvent.change(screen.getByLabelText('Ładowarka do rezerwacji i kalendarza'), { target: { value: '2' } })
 
-  expect(await calendar().findByText('Początek w poprzednim dniu.')).toBeTruthy()
-  expect(calendar().getAllByRole('article')).toHaveLength(7)
+  expect(chargerCaption()).toContain('Druga ładowarka — Warszawa')
+  expect(calendar().getByText('Pobieranie zajętości…')).toBeTruthy()
+  expect(calendar().queryAllByRole('article')).toHaveLength(0)
+  await waitFor(() => expect(availability.mock.calls.at(-1)?.[0].pathname).toBe('/api/chargers/2/availability'))
   const [url] = availability.mock.calls.at(-1)!
-  expect(url.pathname).toBe('/api/chargers/2/availability')
   expect(url.searchParams.get('from')).toBe('2026-10-24T23:00:00.000Z')
   expect(url.searchParams.get('to')).toBe('2026-11-01T00:00:00.000Z')
   expect(availability.mock.calls[0][1]?.aborted).toBe(true)
-  await act(async () => delayed.resolve(Response.json([])))
+  await act(async () => next.resolve(Response.json([{ start: '2026-10-24T22:30:00Z', end: '2026-10-25T01:30:00Z' }])))
+  expect(calendar().getAllByRole('article')).toHaveLength(7)
+  await act(async () => previous.resolve(Response.json([])))
   expect(calendar().getByText('Początek w poprzednim dniu.')).toBeTruthy()
 })
 

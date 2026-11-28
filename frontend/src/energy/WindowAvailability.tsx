@@ -83,8 +83,8 @@ export default function WindowAvailability({
           {check.results.map(({ charger, status }) => (
             <li key={charger.id}>
               <strong>{charger.name}</strong>
-              <span>{charger.location}</span>
-              <span className={`availability-${status}`}>{availabilityLabels[status]}</span>
+              <span className="availability-location">{charger.location}</span>
+              <span className={`availability-badge availability-${status}`}>{availabilityLabels[status]}</span>
             </li>
           ))}
         </ul>

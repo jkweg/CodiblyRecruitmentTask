@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { readAvailability } from './reservationApi'
-import type { BusyPeriod } from './reservationApi'
+import type { BusyPeriod, Charger } from './reservationApi'
 import { addCalendarDays, calendarDay, londonMidnight, londonStart, londonTime, londonToday } from './reservationTime'
 
 type CalendarState =
@@ -122,7 +122,7 @@ function CalendarDays({ chargerId, date, days }: { chargerId: number; date: stri
   )
 }
 
-export default function ReservationCalendar({ chargerId, revision }: { chargerId?: number; revision: number }) {
+export default function ReservationCalendar({ charger, revision }: { charger?: Charger; revision: number }) {
   const [date, setDate] = useState(londonToday)
   const [days, setDays] = useState(1)
   const [refresh, setRefresh] = useState(0)
@@ -131,6 +131,11 @@ export default function ReservationCalendar({ chargerId, revision }: { chargerId
   return (
     <section className="panel reservation-calendar" aria-labelledby="reservation-calendar-title">
       <h3 id="reservation-calendar-title">Kalendarz zajętości</h3>
+      {charger && (
+        <p className="calendar-charger">
+          <strong>Wybrana ładowarka:</strong> {charger.name} — {charger.location}
+        </p>
+      )}
       <div className="reservation-fields calendar-controls">
         <label>Data w kalendarzu <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
         <label>Zakres kalendarza
@@ -139,13 +144,13 @@ export default function ReservationCalendar({ chargerId, revision }: { chargerId
             <option value={7}>7 dni od wybranej daty</option>
           </select>
         </label>
-        <button type="button" className="secondary-button" disabled={chargerId === undefined || !validDate}
+        <button type="button" className="secondary-button" disabled={!charger || !validDate}
           onClick={() => setRefresh((value) => value + 1)}>Odśwież kalendarz</button>
       </div>
-      {chargerId === undefined && <p>Wybierz ładowarkę, żeby zobaczyć zajętość.</p>}
-      {chargerId !== undefined && !validDate && <p>Wybierz datę kalendarza.</p>}
-      {chargerId !== undefined && validDate && (
-        <CalendarDays key={`${chargerId}/${date}/${days}/${revision}/${refresh}`} chargerId={chargerId} date={date} days={days} />
+      {!charger && <p>Wybierz ładowarkę, żeby zobaczyć zajętość.</p>}
+      {charger && !validDate && <p>Wybierz datę kalendarza.</p>}
+      {charger && validDate && (
+        <CalendarDays key={`${charger.id}/${date}/${days}/${revision}/${refresh}`} chargerId={charger.id} date={date} days={days} />
       )}
     </section>
   )
